@@ -282,8 +282,17 @@ final class R2DBC {
 
         @Override
         public final void onSubscribe(Subscription s) {
+
+            // [#20112] Publish the subscription before reading completed. The
+            //          reverse order orphans a late-born row publisher (no
+            //          request, no cancel) and poisons R2DBC connections.
             subscription.set(s);
-            resultSubscriber.downstream.request2(s);
+            if (resultSubscriber.downstream.completed.get()) {
+                complete(true, () -> {});
+                s.cancel();
+            }
+            else
+                resultSubscriber.downstream.request2(s);
         }
 
         @Override
